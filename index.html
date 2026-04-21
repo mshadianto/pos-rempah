@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#7C2D12">
+<meta name="description" content="Rempah POS — Aplikasi kasir minuman rempah Nusantara dengan QRIS Dynamic">
+<title>Rempah POS — Kasir Minuman Rempah Nusantara</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌿</text></svg>">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --rempah-cream: #FAF5EE;
+    --rempah-paper: #FFFBF3;
+    --rempah-warm: #F5E6D3;
+    --rempah-amber: #B45309;
+    --rempah-cinnamon: #9A3412;
+    --rempah-dark: #451A03;
+    --rempah-gold: #D97706;
+    --rempah-leaf: #3F6212;
+    --rempah-ink: #1C1917;
+    --rempah-muted: #78716C;
+    --shadow-warm: 0 4px 20px -4px rgba(154, 52, 18, 0.15);
+    --shadow-soft: 0 2px 8px -2px rgba(69, 26, 3, 0.08);
+  }
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { 
+    font-family: 'Plus Jakarta Sans', sans-serif; 
+    background: var(--rempah-cream);
+    color: var(--rempah-ink);
+    overscroll-behavior: none;
+  }
+  .font-display { font-family: 'Fraunces', serif; font-optical-sizing: auto; }
+  .bg-paper { background: var(--rempah-paper); }
+  .bg-cream { background: var(--rempah-cream); }
+  .bg-warm { background: var(--rempah-warm); }
+  .text-amber-rempah { color: var(--rempah-amber); }
+  .text-cinnamon { color: var(--rempah-cinnamon); }
+  .text-dark-rempah { color: var(--rempah-dark); }
+  .text-muted { color: var(--rempah-muted); }
+  .border-rempah { border-color: #E7D5BC; }
+  .shadow-warm { box-shadow: var(--shadow-warm); }
+  .shadow-soft { box-shadow: var(--shadow-soft); }
+  .btn-primary {
+    background: linear-gradient(135deg, #9A3412 0%, #B45309 100%);
+    color: #FFFBF3;
+    transition: all 0.2s;
+  }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-primary:disabled { opacity: 0.4; }
+  .tab-active {
+    background: var(--rempah-dark);
+    color: var(--rempah-paper);
+  }
+  .card-hover:active { transform: scale(0.98); transition: transform 0.1s; }
+  .noise-bg {
+    background-image: 
+      radial-gradient(circle at 20% 30%, rgba(180,83,9,0.04) 0%, transparent 50%),
+      radial-gradient(circle at 80% 70%, rgba(63,98,18,0.03) 0%, transparent 50%);
+  }
+  .ornament::before { content: '✦'; color: var(--rempah-gold); margin: 0 8px; }
+  input, select, textarea { font-family: inherit; }
+  input:focus, select:focus, textarea:focus {
+    outline: 2px solid var(--rempah-gold);
+    outline-offset: 1px;
+  }
+  .scroll-hide::-webkit-scrollbar { display: none; }
+  .scroll-hide { scrollbar-width: none; }
+  @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .animate-slide-up { animation: slideUp 0.3s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .animate-fade-in { animation: fadeIn 0.2s ease-out; }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(180, 83, 9, 0.4); }
+    70% { box-shadow: 0 0 0 12px rgba(180, 83, 9, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(180, 83, 9, 0); }
+  }
+  .pulse-ring { animation: pulse-ring 1.8s infinite; }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
+  .safe-top { padding-top: env(safe-area-inset-top, 0); }
+  @media print {
+    body * { visibility: hidden; }
+    .print-area, .print-area * { visibility: visible; }
+    .print-area { position: absolute; left: 0; top: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo, useCallback, useRef, createContext, useContext } = React;
+
+// ═══════════════════════════════════════════════════════════════
+// QRIS DYNAMIC MODULE — Generate QRIS Dynamic dari QRIS Statis
+// Mengacu pada spesifikasi EMV QR Code + Bank Indonesia QRIS standard
+// ═══════════════════════════════════════════════════════════════
+const QRIS = {
+  /**
+   * CRC16-CCITT (0xFFFF) — standar untuk QRIS CRC checksum
+   * Polynomial: 0x1021
+   */
+  crc16(str) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < str.length; i++) {
+      crc ^= str.charCodeAt(i) << 8;
+      for (let j = 0; j < 8; j++) {
+        crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+        crc &= 0xFFFF;
+      }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, '0');
+  },
+
+  /**
+   * Konversi QRIS STATIS → DYNAMIC
+   * - Ubah tag 01 dari "11" (static) ke "12" (dynamic)
+   * - Inject tag 54 (transaction amount) sebelum tag 58 (country code)
+   * - Hitung ulang CRC16 untuk tag 63
+   * 
+   * @param {string} staticQris - String QRIS statis dari merchant
+   * @param {number} amount - Nominal transaksi dalam Rupiah
+   * @param {object} opts - { fee, feeType: 'fixed'|'percent' }
+   * @returns {string} - QRIS dynamic string siap di-encode ke QR
+   */
+  toDynamic(staticQris, amount, opts = {}) {
+    if (!staticQris || staticQris.length < 20) throw new Error('QRIS string tidak valid');
+    
+    // Hapus CRC lama (8 karakter terakhir: "6304XXXX")
+    let qris = staticQris.slice(0, -4);
+    // Jika sudah ada "6304" di akhir, ambil sebelum itu
+    const crcIdx = qris.lastIndexOf('6304');
+    if (crcIdx !== -1) qris = qris.substring(0, crcIdx);
+    
+    // Ubah indicator static (010211) → dynamic (010212)
+    qris = qris.replace(/010211/, '010212');
+    
+    // Format tag 54 (amount)
+    const amountStr = String(Math.round(amount));
+    const tag54 = '54' + String(amountStr.length).padStart(2, '0') + amountStr;
+    
+    // Optional: Tag 55 (tip indicator) + 56 (fixed fee) / 57 (percent fee)
+    let feeTag = '';
+    if (opts.fee && opts.fee > 0) {
+      if (opts.feeType === 'percent') {
+        feeTag = '5503' + '03'; // tip indicator: percentage
+        const f = String(opts.fee);
+        feeTag += '57' + String(f.length).padStart(2,'0') + f;
+      } else {
+        feeTag = '5503' + '02'; // tip indicator: fixed
+        const f = String(Math.round(opts.fee));
+        feeTag += '56' + String(f.length).padStart(2,'0') + f;
+      }
+    }
+    
+    // Split di tag 58 (country code) untuk inject tag 54
+    const idx58 = qris.indexOf('5802ID');
+    if (idx58 === -1) throw new Error('Format QRIS tidak standar (tidak ada tag 58 ID)');
+    
+    const before58 = qris.substring(0, idx58);
+    const from58 = qris.substring(idx58);
+    
+    // Gabung: [before58][tag54][feeTag][from58]
+    const newQris = before58 + tag54 + feeTag + from58 + '6304';
+    
+    // Hitung CRC16 baru
+    const crc = QRIS.crc16(newQris);
+    
+    return newQris + crc;
+  },
+
+  /**
+   * Parse QRIS string untuk validasi & extract merchant info
+   */
+  parse(qris) {
+    const info = { raw: qris, valid: false, static: false, tags: {} };
+    try {
+      let i = 0;
+      while (i < qris.length - 4) {
+        const tag = qris.substr(i, 2);
+        const len = parseInt(qris.substr(i+2, 2), 10);
+        if (isNaN(len)) break;
+        const val = qris.substr(i+4, len);
+        info.tags[tag] = val;
+        i += 4 + len;
+      }
+      info.valid = !!info.tags['63'] || qris.includes('6304');
+      info.static = info.tags['01'] === '11';
+      info.merchantName = info.tags['59'] || '';
+      info.merchantCity = info.tags['60'] || '';
+      info.postalCode = info.tags['61'] || '';
+      // NMID biasanya di tag 26/27 (subtag 02)
+      for (const t of ['26','27','51']) {
+        if (info.tags[t]) {
+          const subTags = QRIS.parseSubTags(info.tags[t]);
+          if (subTags['02']) info.nmid = subTags['02'];
+          if (subTags['00']) info.gui = subTags['00'];
+        }
+      }
+    } catch (e) {
+      info.error = e.message;
+    }
+    return info;
+  },
+
+  parseSubTags(str) {
+    const result = {};
+    let i = 0;
+    while (i < str.length) {
+      const tag = str.substr(i, 2);
+      const len = parseInt(str.substr(i+2, 2), 10);
+      if (isNaN(len)) break;
+      result[tag] = str.substr(i+4, len);
+      i += 4 + len;
+    }
+    return result;
+  },
+
+  /**
+   * Sample QRIS statis untuk DEMO/TESTING
+   * (NMID: ID2020303167895, Merchant: NASI GORENG PAKDE, format valid)
+   */
+  demoStatic: '00020101021126570011ID.DANA.WWW011893600915300042289040210300042289040303UMI51440014ID.CO.QRIS.WWW0215ID20232796543680303UMI5204581253033605802ID5909REMPAHPOS6013KOTA TANGSEL61051541862070703A016304',
+};
+
+// ═══════════════════════════════════════════════════════════════
+// STORAGE MODULE
+// ═══════════════════════════════════════════════════════════════
+const Storage = {
+  keys: {
+    products: 'rempah_pos_products_v1',
+    transactions: 'rempah_pos_tx_v1',
+    settings: 'rempah_pos_settings_v1',
+    qris: 'rempah_pos_qris_v1',
+  },
+  get(key, fallback) {
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+    catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch(e) { console.error('Storage error:', e); return false; }
+  },
+  clear(key) { localStorage.removeItem(key); }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// SEED DATA
+// ═══════════════════════════════════════════════════════════════
+const SEED_PRODUCTS = [
+  { id: 'p01', name: 'Wedang Jahe Madu', category: 'Jahe', price: 15000, icon: '🫚', stock: 50, desc: 'Jahe merah segar + madu hutan', active: true },
+  { id: 'p02', name: 'Wedang Uwuh', category: 'Signature', price: 18000, icon: '🌿', stock: 40, desc: 'Rempah khas Imogiri Yogya', active: true },
+  { id: 'p03', name: 'Bajigur Gula Aren', category: 'Signature', price: 17000, icon: '🥥', stock: 35, desc: 'Santan + aren + jahe', active: true },
+  { id: 'p04', name: 'Bandrek Spesial', category: 'Signature', price: 16000, icon: '🔥', stock: 45, desc: 'Rempah Sunda hangat', active: true },
+  { id: 'p05', name: 'Sekoteng Komplit', category: 'Signature', price: 20000, icon: '🍲', stock: 30, desc: 'Kacang ijo + roti + mutiara', active: true },
+  { id: 'p06', name: 'Teh Rempah Susu', category: 'Teh', price: 14000, icon: '🍵', stock: 60, desc: 'Teh + kayu manis + susu', active: true },
+  { id: 'p07', name: 'Kunyit Asam Segar', category: 'Jamu', price: 12000, icon: '🟡', stock: 50, desc: 'Jamu tradisional dingin/hangat', active: true },
+  { id: 'p08', name: 'Beras Kencur', category: 'Jamu', price: 12000, icon: '🌾', stock: 45, desc: 'Jamu penambah nafsu makan', active: true },
+  { id: 'p09', name: 'Susu Jahe Kurma', category: 'Jahe', price: 18000, icon: '🥛', stock: 35, desc: 'Jahe + kurma + susu full cream', active: true },
+  { id: 'p10', name: 'Wedang Secang', category: 'Signature', price: 15000, icon: '❤️', stock: 30, desc: 'Kayu secang + pala + cengkeh', active: true },
+  { id: 'p11', name: 'Kopi Rempah', category: 'Kopi', price: 17000, icon: '☕', stock: 40, desc: 'Kopi arabica + rempah pilihan', active: true },
+  { id: 'p12', name: 'STMJ Komplit', category: 'Jahe', price: 19000, icon: '🍯', stock: 25, desc: 'Susu telur madu jahe', active: true },
+];
+
+const DEFAULT_SETTINGS = {
+  storeName: 'Rempah Nusantara',
+  storeTagline: 'Kasir Minuman Rempah',
+  address: 'Ciputat, Tangsel',
+  phone: '',
+  taxRate: 0,
+  serviceRate: 0,
+  currency: 'Rp',
+  cashierName: 'Kasir',
+  receiptFooter: 'Terima kasih • Sehat selalu 🌿',
+  paymentMethods: ['Tunai', 'QRIS', 'Transfer', 'E-Wallet'],
+};
+
+const DEFAULT_QRIS = {
+  enabled: false,
+  mode: 'demo', // 'demo' | 'static' | 'gateway'
+  staticString: '',
+  merchantName: '',
+  nmid: '',
+  fee: 0,
+  feeType: 'fixed',
+};
+
+// ═══════════════════════════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════════════════════════
+const fmtRupiah = (n) => 'Rp' + (n || 0).toLocaleString('id-ID');
+const fmtTime = (ts) => new Date(ts).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtDate = (ts) => new Date(ts).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+const genId = () => 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+const genInvoice = () => {
+  const d = new Date();
+  return `INV/${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}/${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}${String(d.getSeconds()).padStart(2,'0')}`;
+};
+
+// ═══════════════════════════════════════════════════════════════
+// APP CONTEXT
+// ═══════════════════════════════════════════════════════════════
+const AppCtx = createContext(null);
+const useApp = () => useContext(AppCtx);
+
+function AppProvider({ children }) {
+  const [products, setProducts] = useState(() => Storage.get(Storage.keys.products, SEED_PRODUCTS));
+  const [transactions, setTransactions] = useState(() => Storage.get(Storage.keys.transactions, []));
+  const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...Storage.get(Storage.keys.settings, {}) }));
+  const [qrisConfig, setQrisConfig] = useState(() => ({ ...DEFAULT_QRIS, ...Storage.get(Storage.keys.qris, {}) }));
+  const [cart, setCart] = useState([]);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => Storage.set(Storage.keys.products, products), [products]);
+  useEffect(() => Storage.set(Storage.keys.transactions, transactions), [transactions]);
+  useEffect(() => Storage.set(Storage.keys.settings, settings), [settings]);
+  useEffect(() => Storage.set(Storage.keys.qris, qrisConfig), [qrisConfig]);
+
+  const showToast = useCallback((msg, type = 'success') => {
+    setToast({ msg, type, id: Date.now() });
+    setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  const addToCart = useCallback((product) => {
+    setCart(c => {
+      const exist = c.find(i => i.id === product.id);
+      if (exist) return c.map(i => i.id === product.id ? { ...i, qty: i.qty + 1 } : i);
+      return [...c, { ...product, qty: 1, note: '' }];
+    });
+  }, []);
+
+  const updateCartQty = useCallback((id, delta) => {
+    setCart(c => c.map(i => i.id === id ? { ...i, qty: Math.max(0, i.qty + delta) } : i).filter(i => i.qty > 0));
+  }, []);
+
+  const setCartItemNote = useCallback((id, note) => {
+    setCart(c => c.map(i => i.id === id ? { ...i, note } : i));
+  }, []);
+
+  const removeFromCart = useCallback((id) => setCart(c => c.filter(i => i.id !== id)), []);
+  const clearCart = useCallback(() => setCart([]), []);
+
+  const completeTransaction = useCallback((payment) => {
+    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const serviceAmt = Math.round(subtotal * (settings.serviceRate || 0) / 100);
+    const taxAmt = Math.round((subtotal + serviceAmt) * (settings.taxRate || 0) / 100);
+    const total = subtotal + serviceAmt + taxAmt - (payment.discount || 0);
+    const tx = {
+      id: genId(),
+      invoice: genInvoice(),
+      timestamp: Date.now(),
+      items: cart.map(i => ({ id: i.id, name: i.name, price: i.price, qty: i.qty, note: i.note, subtotal: i.price * i.qty })),
+      subtotal, service: serviceAmt, tax: taxAmt,
+      discount: payment.discount || 0, total,
+      paymentMethod: payment.method,
+      amountPaid: payment.amountPaid,
+      change: payment.amountPaid - total,
+      customer: payment.customer || '',
+      cashier: settings.cashierName,
+      qrisRef: payment.qrisRef || null,
+      status: 'completed',
+    };
+    setTransactions(t => [tx, ...t]);
+    setProducts(prev => prev.map(p => {
+      const used = cart.find(c => c.id === p.id);
+      return used ? { ...p, stock: Math.max(0, (p.stock || 0) - used.qty) } : p;
+    }));
+    clearCart();
+    return tx;
+  }, [cart, settings, clearCart]);
+
+  const value = {
+    products, setProducts, transactions, setTransactions,
+    settings, setSettings, qrisConfig, setQrisConfig,
+    cart, setCart, addToCart, updateCartQty, setCartItemNote, removeFromCart, clearCart,
+    completeTransaction, showToast, toast,
+  };
+
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SHARED UI
+// ═══════════════════════════════════════════════════════════════
+function Toast() {
+  const { toast } = useApp();
+  if (!toast) return null;
+  const bg = toast.type === 'error' ? 'bg-red-700' : toast.type === 'warn' ? 'bg-amber-600' : 'bg-[var(--rempah-leaf)]';
+  return (
+    <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 ${bg} text-white px-5 py-3 rounded-full shadow-warm animate-fade-in text-sm font-medium`}>
+      {toast.msg}
+    </div>
+  );
+}
+
+function Modal({ open, onClose, children, title, size = 'md' }) {
+  if (!open) return null;
+  const w = size === 'lg' ? 'max-w-2xl' : size === 'sm' ? 'max-w-sm' : 'max-w-md';
+  return (
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/50 animate-fade-in" onClick={onClose}>
+      <div className={`bg-paper w-full ${w} rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-hidden flex flex-col animate-slide-up`} onClick={e => e.stopPropagation()}>
+        {title && (
+          <div className="px-5 py-4 border-b border-rempah flex items-center justify-between">
+            <h3 className="font-display text-xl font-semibold text-dark-rempah">{title}</h3>
+            <button onClick={onClose} className="w-8 h-8 rounded-full bg-warm flex items-center justify-center text-dark-rempah hover:bg-[#E7D5BC]">✕</button>
+          </div>
+        )}
+        <div className="overflow-y-auto flex-1">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ icon, title, desc }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
+      <div className="text-6xl mb-4 opacity-40">{icon}</div>
+      <h3 className="font-display text-xl font-semibold text-dark-rempah mb-1">{title}</h3>
+      <p className="text-sm text-muted max-w-xs">{desc}</p>
+    </div>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <div>
+      <label className="text-[11px] font-semibold text-dark-rempah uppercase tracking-wide">{label}</label>
+      <div className="mt-1">{children}</div>
+    </div>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <div className="bg-paper border border-rempah rounded-2xl p-4 space-y-3">
+      <h3 className="font-display font-semibold text-sm text-dark-rempah uppercase tracking-wide">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function Row({ label, value }) {
+  return (
+    <div className="flex justify-between text-sm">
+      <span className="text-muted">{label}</span>
+      <span className="font-semibold text-dark-rempah">{value}</span>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HEADER
+// ═══════════════════════════════════════════════════════════════
+function Header() {
+  const { settings } = useApp();
+  return (
+    <header className="bg-paper border-b border-rempah safe-top sticky top-0 z-20">
+      <div className="px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center text-2xl" style={{background:'linear-gradient(135deg,#9A3412,#B45309)'}}>🌿</div>
+          <div>
+            <h1 className="font-display font-bold text-lg leading-none text-dark-rempah">{settings.storeName}</h1>
+            <p className="text-[11px] text-muted mt-0.5">{settings.storeTagline}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <span className="w-2 h-2 rounded-full bg-[var(--rempah-leaf)] animate-pulse"></span>
+          <span>Online</span>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PRODUCT CATALOG
+// ═══════════════════════════════════════════════════════════════
+function ProductCatalog({ onOpenCart }) {
+  const { products, addToCart, cart, showToast } = useApp();
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('Semua');
+
+  const categories = useMemo(() => ['Semua', ...new Set(products.filter(p => p.active).map(p => p.category))], [products]);
+  const filtered = useMemo(() => products
+    .filter(p => p.active)
+    .filter(p => category === 'Semua' || p.category === category)
+    .filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.desc?.toLowerCase().includes(search.toLowerCase())),
+    [products, search, category]);
+
+  const cartTotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+
+  const handleAdd = (p) => {
+    if (p.stock <= 0) { showToast('Stok habis', 'warn'); return; }
+    addToCart(p);
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="px-4 pt-3 pb-2 bg-paper">
+        <div className="relative">
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Cari minuman rempah..." className="w-full bg-cream border border-rempah rounded-2xl px-11 py-3 text-sm" />
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">🔍</span>
+          {search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-warm text-xs">✕</button>}
+        </div>
+      </div>
+
+      <div className="px-4 py-2 overflow-x-auto scroll-hide">
+        <div className="flex gap-2">
+          {categories.map(c => (
+            <button key={c} onClick={() => setCategory(c)}
+              className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${category===c ? 'tab-active shadow-soft' : 'bg-warm text-dark-rempah'}`}>{c}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 pb-32 noise-bg">
+        {filtered.length === 0 ? <EmptyState icon="🍵" title="Tidak ada produk" desc="Coba ubah kata kunci atau kategori" /> : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 pt-2">
+            {filtered.map(p => {
+              const inCart = cart.find(i => i.id === p.id);
+              const lowStock = p.stock > 0 && p.stock <= 5;
+              return (
+                <button key={p.id} onClick={() => handleAdd(p)} disabled={p.stock <= 0}
+                  className="card-hover bg-paper border border-rempah rounded-2xl overflow-hidden text-left shadow-soft disabled:opacity-50 relative">
+                  <div className="aspect-square flex items-center justify-center text-5xl" style={{background:'linear-gradient(135deg,#FFFBF3,#F5E6D3)'}}>{p.icon}</div>
+                  <div className="p-3">
+                    <h3 className="font-display font-semibold text-sm text-dark-rempah leading-tight mb-1 line-clamp-2">{p.name}</h3>
+                    <p className="text-[10px] text-muted line-clamp-1 mb-2">{p.desc}</p>
+                    <div className="flex items-end justify-between">
+                      <span className="font-bold text-sm text-cinnamon">{fmtRupiah(p.price)}</span>
+                      {inCart && <span className="bg-[var(--rempah-dark)] text-paper text-[10px] px-2 py-0.5 rounded-full font-bold">{inCart.qty}×</span>}
+                    </div>
+                  </div>
+                  {p.stock <= 0 && <div className="absolute inset-0 bg-white/70 flex items-center justify-center font-display font-bold text-cinnamon">HABIS</div>}
+                  {lowStock && <span className="absolute top-2 right-2 bg-amber-100 text-amber-800 text-[9px] font-bold px-2 py-0.5 rounded-full">Sisa {p.stock}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {cartCount > 0 && (
+        <div className="fixed bottom-[72px] left-0 right-0 px-4 pb-2 z-10 safe-bottom">
+          <button onClick={onOpenCart} className="w-full btn-primary rounded-2xl py-4 px-5 flex items-center justify-between shadow-warm animate-slide-up">
+            <div className="flex items-center gap-3">
+              <div className="bg-white/20 w-10 h-10 rounded-xl flex items-center justify-center font-bold">{cartCount}</div>
+              <span className="font-semibold">Lihat Pesanan</span>
+            </div>
+            <div className="text-right">
+              <div className="font-display font-bold text-lg">{fmtRupiah(cartTotal)}</div>
+              <div className="text-[10px] opacity-80">Ketuk untuk bayar →</div>
+            </div>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CART SHEET
+// ═══════════════════════════════════════════════════════════════
+function CartSheet({ open, onClose, onCheckout }) {
+  const { cart, updateCartQty, removeFromCart, setCartItemNote, clearCart, settings } = useApp();
+  const [noteEditId, setNoteEditId] = useState(null);
+
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const service = Math.round(subtotal * (settings.serviceRate || 0) / 100);
+  const tax = Math.round((subtotal + service) * (settings.taxRate || 0) / 100);
+  const total = subtotal + service + tax;
+
+  return (
+    <Modal open={open} onClose={onClose} title={`Keranjang (${cart.length})`} size="md">
+      {cart.length === 0 ? <EmptyState icon="🛒" title="Keranjang kosong" desc="Pilih minuman rempah untuk memulai pesanan" /> : (
+        <>
+          <div className="p-4 space-y-3">
+            {cart.map(item => (
+              <div key={item.id} className="bg-cream border border-rempah rounded-2xl p-3">
+                <div className="flex gap-3">
+                  <div className="w-12 h-12 bg-warm rounded-xl flex items-center justify-center text-2xl shrink-0">{item.icon}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-display font-semibold text-sm text-dark-rempah leading-tight">{item.name}</h4>
+                      <button onClick={() => removeFromCart(item.id)} className="text-muted text-xs shrink-0">✕</button>
+                    </div>
+                    <div className="text-xs text-muted">{fmtRupiah(item.price)}</div>
+                    {noteEditId === item.id ? (
+                      <input autoFocus type="text" defaultValue={item.note}
+                        onBlur={(e) => { setCartItemNote(item.id, e.target.value); setNoteEditId(null); }}
+                        onKeyDown={(e) => { if(e.key==='Enter') e.target.blur(); }}
+                        placeholder="Contoh: less sugar, extra jahe..."
+                        className="mt-1 w-full text-xs bg-paper border border-rempah rounded-lg px-2 py-1" />
+                    ) : (
+                      <button onClick={() => setNoteEditId(item.id)} className="text-[11px] text-amber-rempah mt-1 italic">
+                        {item.note ? `📝 ${item.note}` : '+ tambah catatan'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between mt-2">
+                  <div className="flex items-center gap-2 bg-paper border border-rempah rounded-full p-1">
+                    <button onClick={() => updateCartQty(item.id, -1)} className="w-8 h-8 rounded-full bg-warm text-dark-rempah font-bold">−</button>
+                    <span className="w-8 text-center font-bold text-dark-rempah">{item.qty}</span>
+                    <button onClick={() => updateCartQty(item.id, 1)} className="w-8 h-8 rounded-full btn-primary">+</button>
+                  </div>
+                  <div className="font-display font-bold text-cinnamon">{fmtRupiah(item.price * item.qty)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="px-4 pb-4">
+            <div className="bg-warm rounded-2xl p-4 space-y-2 text-sm">
+              <Row label="Subtotal" value={fmtRupiah(subtotal)} />
+              {service > 0 && <Row label={`Service (${settings.serviceRate}%)`} value={fmtRupiah(service)} />}
+              {tax > 0 && <Row label={`Pajak (${settings.taxRate}%)`} value={fmtRupiah(tax)} />}
+              <div className="border-t border-rempah pt-2 flex justify-between">
+                <span className="font-display font-semibold">Total</span>
+                <span className="font-display font-bold text-lg text-cinnamon">{fmtRupiah(total)}</span>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-4">
+              <button onClick={() => { if(confirm('Kosongkan keranjang?')) clearCart(); }} className="px-4 py-3 rounded-2xl bg-warm text-dark-rempah font-semibold text-sm">Kosongkan</button>
+              <button onClick={onCheckout} className="flex-1 btn-primary rounded-2xl py-3 font-semibold">Lanjut ke Pembayaran →</button>
+            </div>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PAYMENT SHEET (with QRIS Dynamic integration)
+// ═══════════════════════════════════════════════════════════════
+function PaymentSheet({ open, onClose, onSuccess }) {
+  const { cart, settings, qrisConfig, completeTransaction, showToast } = useApp();
+  const [method, setMethod] = useState(settings.paymentMethods[0]);
+  const [amountPaid, setAmountPaid] = useState('');
+  const [discount, setDiscount] = useState('');
+  const [customer, setCustomer] = useState('');
+  const [qrisShow, setQrisShow] = useState(false);
+
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const service = Math.round(subtotal * (settings.serviceRate || 0) / 100);
+  const tax = Math.round((subtotal + service) * (settings.taxRate || 0) / 100);
+  const disc = parseInt(discount) || 0;
+  const total = subtotal + service + tax - disc;
+  const paid = parseInt(amountPaid) || 0;
+  const change = paid - total;
+
+  useEffect(() => {
+    if (open) {
+      setAmountPaid(''); setDiscount(''); setCustomer('');
+      setMethod(settings.paymentMethods[0]);
+      setQrisShow(false);
+    }
+  }, [open]);
+
+  const quickAmounts = useMemo(() => {
+    const rounded = Math.ceil(total / 10000) * 10000;
+    return [total, rounded, rounded + 10000, rounded + 20000, 50000, 100000].filter((v, i, a) => v >= total && a.indexOf(v) === i).slice(0, 4);
+  }, [total]);
+
+  const handleSubmit = () => {
+    if (method === 'Tunai' && paid < total) { showToast('Pembayaran kurang', 'warn'); return; }
+    if (method === 'QRIS') { setQrisShow(true); return; }
+    const tx = completeTransaction({
+      method, amountPaid: method === 'Tunai' ? paid : total,
+      discount: disc, customer,
+    });
+    onSuccess(tx);
+  };
+
+  const handleQrisConfirm = (qrisRef) => {
+    const tx = completeTransaction({
+      method: 'QRIS', amountPaid: total,
+      discount: disc, customer, qrisRef,
+    });
+    setQrisShow(false);
+    onSuccess(tx);
+  };
+
+  return (
+    <>
+    <Modal open={open && !qrisShow} onClose={onClose} title="Pembayaran" size="md">
+      <div className="p-4 space-y-4">
+        <div className="bg-cream border border-rempah rounded-2xl p-4">
+          <div className="text-xs text-muted mb-1">Total Pembayaran</div>
+          <div className="font-display font-bold text-3xl text-cinnamon">{fmtRupiah(total)}</div>
+          <div className="text-[11px] text-muted mt-1">{cart.reduce((s,i)=>s+i.qty,0)} item • {cart.length} jenis</div>
+        </div>
+
+        <Field label="Nama Pelanggan (opsional)">
+          <input type="text" value={customer} onChange={e => setCustomer(e.target.value)}
+            placeholder="Contoh: Mbak Ayu" className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" />
+        </Field>
+
+        <div>
+          <label className="text-xs font-semibold text-dark-rempah uppercase tracking-wide">Metode Pembayaran</label>
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            {settings.paymentMethods.map(m => (
+              <button key={m} onClick={() => setMethod(m)}
+                className={`py-3 rounded-xl border font-semibold text-sm transition-all ${method===m ? 'border-[var(--rempah-dark)] bg-[var(--rempah-dark)] text-paper' : 'border-rempah bg-paper text-dark-rempah'}`}>
+                {m === 'Tunai' ? '💵' : m === 'QRIS' ? '📱' : m === 'Transfer' ? '🏦' : '💳'} {m}
+                {m === 'QRIS' && qrisConfig.enabled && <span className="ml-1 text-[9px] bg-green-500/20 text-green-700 px-1.5 py-0.5 rounded">Dynamic</span>}
+              </button>
+            ))}
+          </div>
+          {method === 'QRIS' && !qrisConfig.enabled && (
+            <p className="text-[11px] text-amber-700 mt-2 bg-amber-50 border border-amber-200 rounded-lg p-2">
+              ⚠️ QRIS belum dikonfigurasi. Aktifkan di menu Setelan → QRIS. Sementara akan pakai mode demo.
+            </p>
+          )}
+        </div>
+
+        <Field label="Diskon (Rp)">
+          <input type="number" inputMode="numeric" value={discount} onChange={e => setDiscount(e.target.value)}
+            placeholder="0" className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" />
+        </Field>
+
+        {method === 'Tunai' && (
+          <div>
+            <label className="text-xs font-semibold text-dark-rempah uppercase tracking-wide">Jumlah Dibayar</label>
+            <input type="number" inputMode="numeric" value={amountPaid} onChange={e => setAmountPaid(e.target.value)}
+              placeholder={fmtRupiah(total)} className="mt-1 w-full bg-cream border border-rempah rounded-xl px-3 py-3 text-lg font-display font-semibold" />
+            <div className="grid grid-cols-4 gap-2 mt-2">
+              {quickAmounts.map(v => (
+                <button key={v} onClick={() => setAmountPaid(String(v))} className="py-2 bg-warm rounded-xl text-xs font-semibold text-dark-rempah">
+                  {v === total ? 'Pas' : fmtRupiah(v).replace('Rp','')}
+                </button>
+              ))}
+            </div>
+            {paid >= total && change >= 0 && (
+              <div className="mt-3 bg-[var(--rempah-leaf)]/10 border border-[var(--rempah-leaf)]/30 rounded-xl p-3 flex justify-between items-center">
+                <span className="text-xs text-[var(--rempah-leaf)] font-semibold uppercase">Kembalian</span>
+                <span className="font-display font-bold text-lg text-[var(--rempah-leaf)]">{fmtRupiah(change)}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button onClick={handleSubmit} disabled={method === 'Tunai' && paid < total}
+          className="w-full btn-primary rounded-2xl py-4 font-display font-bold text-base shadow-warm">
+          {method === 'QRIS' ? '📱 Tampilkan QR Code' : '✓ Selesaikan Transaksi'}
+        </button>
+      </div>
+    </Modal>
+    <QRISDynamicSheet open={qrisShow} onClose={() => setQrisShow(false)} amount={total} customer={customer} onConfirm={handleQrisConfirm} />
+    </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// QRIS DYNAMIC SHEET — generate + display QR + confirm
+// ═══════════════════════════════════════════════════════════════
+function QRISDynamicSheet({ open, onClose, amount, customer, onConfirm }) {
+  const { qrisConfig, settings, showToast } = useApp();
+  const canvasRef = useRef(null);
+  const [qrData, setQrData] = useState(null);
+  const [error, setError] = useState(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [refNo] = useState(() => 'QR' + Date.now().toString().slice(-10));
+
+  // Generate QRIS dynamic string
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setElapsed(0);
+    try {
+      const source = qrisConfig.enabled && qrisConfig.staticString ? qrisConfig.staticString : QRIS.demoStatic;
+      const dynamicStr = QRIS.toDynamic(source, amount, {
+        fee: qrisConfig.fee || 0,
+        feeType: qrisConfig.feeType || 'fixed',
+      });
+      setQrData(dynamicStr);
+    } catch (e) {
+      setError(e.message);
+      setQrData(null);
+    }
+  }, [open, amount, qrisConfig]);
+
+  // Render QR code to canvas
+  useEffect(() => {
+    if (!qrData || !canvasRef.current) return;
+    window.QRCode.toCanvas(canvasRef.current, qrData, {
+      width: 280,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#451A03', light: '#FFFBF3' },
+    }, (err) => { if (err) console.error(err); });
+  }, [qrData]);
+
+  // Elapsed timer
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setElapsed(e => e + 1), 1000);
+    return () => clearInterval(t);
+  }, [open]);
+
+  const minutes = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const seconds = String(elapsed % 60).padStart(2, '0');
+
+  const isDemo = !qrisConfig.enabled || !qrisConfig.staticString;
+  const merchantName = qrisConfig.merchantName || settings.storeName || 'REMPAHPOS';
+
+  const handleCopy = () => {
+    if (qrData) {
+      navigator.clipboard.writeText(qrData);
+      showToast('QRIS string disalin');
+    }
+  };
+
+  const handleDownload = () => {
+    if (!canvasRef.current) return;
+    const link = document.createElement('a');
+    link.download = `qris-${refNo}-${amount}.png`;
+    link.href = canvasRef.current.toDataURL('image/png');
+    link.click();
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Scan QRIS" size="md">
+      <div className="p-5">
+        {/* Demo warning */}
+        {isDemo && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 text-xs text-amber-900">
+            <strong>⚠️ MODE DEMO</strong> — QR ini tidak terhubung ke rekening asli. Aktifkan QRIS merchant Anda di <strong>Setelan → QRIS</strong> untuk transaksi real.
+          </div>
+        )}
+
+        {error ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-900">
+            <strong>Error:</strong> {error}
+            <p className="mt-2 text-xs">Periksa format QRIS statis di menu Setelan → QRIS.</p>
+          </div>
+        ) : (
+          <>
+            {/* Merchant info */}
+            <div className="text-center mb-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">Bayar ke</div>
+              <div className="font-display font-bold text-dark-rempah">{merchantName}</div>
+              {qrisConfig.nmid && <div className="text-[10px] text-muted font-mono">NMID: {qrisConfig.nmid}</div>}
+            </div>
+
+            {/* QR Code with logo overlay */}
+            <div className="relative bg-gradient-to-br from-[var(--rempah-paper)] to-[var(--rempah-warm)] rounded-2xl p-5 border-2 border-rempah shadow-warm">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="bg-red-600 text-white font-bold text-xs px-2 py-1 rounded">QRIS</div>
+                  <div className="text-[10px] text-muted">Dynamic</div>
+                </div>
+                <div className="text-[10px] text-muted">GPN</div>
+              </div>
+              <div className="bg-white rounded-xl p-4 flex items-center justify-center relative">
+                <canvas ref={canvasRef}></canvas>
+                {qrData && (
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center border-2 border-[var(--rempah-cinnamon)] shadow-lg">
+                      <span className="text-2xl">🌿</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="mt-3 text-center">
+                <div className="text-[10px] uppercase tracking-wide text-muted">Total Bayar</div>
+                <div className="font-display font-bold text-2xl text-cinnamon">{fmtRupiah(amount)}</div>
+              </div>
+            </div>
+
+            {/* Transaction meta */}
+            <div className="mt-4 bg-cream border border-rempah rounded-xl p-3 space-y-1 text-xs">
+              <div className="flex justify-between"><span className="text-muted">Ref. No</span><span className="font-mono font-semibold">{refNo}</span></div>
+              {customer && <div className="flex justify-between"><span className="text-muted">Pelanggan</span><span className="font-semibold">{customer}</span></div>}
+              <div className="flex justify-between"><span className="text-muted">Waktu</span><span className="font-mono font-semibold text-cinnamon">{minutes}:{seconds}</span></div>
+            </div>
+
+            {/* Instructions */}
+            <div className="mt-4 text-center">
+              <div className="inline-flex items-center gap-2 bg-cream rounded-full px-4 py-2 pulse-ring">
+                <span className="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
+                <span className="text-xs text-dark-rempah font-semibold">Menunggu pembayaran...</span>
+              </div>
+              <p className="text-[11px] text-muted mt-2 px-4">
+                Minta pelanggan scan QR ini dengan aplikasi bank/e-wallet (GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BRI, BNI, dll)
+              </p>
+            </div>
+
+            {/* Actions */}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button onClick={handleDownload} className="py-2.5 bg-warm text-dark-rempah rounded-xl font-semibold text-xs">💾 Simpan QR</button>
+              <button onClick={handleCopy} className="py-2.5 bg-warm text-dark-rempah rounded-xl font-semibold text-xs">📋 Copy String</button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={onClose} className="py-3 bg-red-100 text-red-700 rounded-xl font-semibold text-sm">✕ Batal</button>
+              <button onClick={() => onConfirm(refNo)} className="py-3 btn-primary rounded-xl font-semibold text-sm">✓ Pembayaran Diterima</button>
+            </div>
+
+            <p className="text-[10px] text-muted text-center mt-3 italic">
+              Setelah pelanggan selesai scan & bayar, cek notifikasi bank/e-wallet Anda, lalu tekan <strong>Pembayaran Diterima</strong>
+            </p>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RECEIPT
+// ═══════════════════════════════════════════════════════════════
+function Receipt({ tx, onClose }) {
+  const { settings } = useApp();
+  if (!tx) return null;
+
+  const handlePrint = () => window.print();
+  const handleShare = async () => {
+    const text = buildReceiptText(tx, settings);
+    if (navigator.share) { try { await navigator.share({ title: tx.invoice, text }); } catch {} }
+    else { navigator.clipboard.writeText(text); alert('Struk disalin ke clipboard'); }
+  };
+
+  return (
+    <Modal open={true} onClose={onClose} size="sm">
+      <div className="print-area p-6 bg-paper">
+        <div className="text-center mb-4">
+          <div className="text-4xl mb-2">✓</div>
+          <h2 className="font-display font-bold text-xl text-dark-rempah">Pembayaran Berhasil</h2>
+          <p className="text-xs text-muted mt-1">Terima kasih atas pesanannya</p>
+        </div>
+        <div className="border-t border-b border-dashed border-rempah py-3 my-3 text-center">
+          <div className="font-display font-bold text-dark-rempah">{settings.storeName}</div>
+          <div className="text-[10px] text-muted">{settings.address}</div>
+          {settings.phone && <div className="text-[10px] text-muted">{settings.phone}</div>}
+        </div>
+        <div className="text-[11px] space-y-0.5 mb-3">
+          <div className="flex justify-between"><span>No. Invoice</span><span className="font-mono">{tx.invoice}</span></div>
+          <div className="flex justify-between"><span>Waktu</span><span>{fmtTime(tx.timestamp)}</span></div>
+          <div className="flex justify-between"><span>Kasir</span><span>{tx.cashier}</span></div>
+          {tx.customer && <div className="flex justify-between"><span>Pelanggan</span><span>{tx.customer}</span></div>}
+          {tx.qrisRef && <div className="flex justify-between"><span>QRIS Ref</span><span className="font-mono">{tx.qrisRef}</span></div>}
+        </div>
+        <div className="border-t border-dashed border-rempah pt-2 space-y-1 text-[11px]">
+          {tx.items.map((it, idx) => (
+            <div key={idx}>
+              <div className="flex justify-between"><span className="font-semibold">{it.name}</span><span>{fmtRupiah(it.subtotal)}</span></div>
+              <div className="flex justify-between text-muted"><span>{it.qty} × {fmtRupiah(it.price)}</span></div>
+              {it.note && <div className="text-muted italic">→ {it.note}</div>}
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-dashed border-rempah mt-3 pt-2 text-[11px] space-y-0.5">
+          <div className="flex justify-between"><span>Subtotal</span><span>{fmtRupiah(tx.subtotal)}</span></div>
+          {tx.service > 0 && <div className="flex justify-between"><span>Service</span><span>{fmtRupiah(tx.service)}</span></div>}
+          {tx.tax > 0 && <div className="flex justify-between"><span>Pajak</span><span>{fmtRupiah(tx.tax)}</span></div>}
+          {tx.discount > 0 && <div className="flex justify-between text-[var(--rempah-leaf)]"><span>Diskon</span><span>−{fmtRupiah(tx.discount)}</span></div>}
+          <div className="flex justify-between font-bold text-base pt-1 border-t border-dashed border-rempah">
+            <span>TOTAL</span><span>{fmtRupiah(tx.total)}</span>
+          </div>
+          <div className="flex justify-between"><span>{tx.paymentMethod}</span><span>{fmtRupiah(tx.amountPaid)}</span></div>
+          {tx.change > 0 && <div className="flex justify-between"><span>Kembali</span><span>{fmtRupiah(tx.change)}</span></div>}
+        </div>
+        <div className="text-center mt-4 pt-3 border-t border-dashed border-rempah">
+          <p className="font-display text-xs text-dark-rempah italic">{settings.receiptFooter}</p>
+          <p className="text-[9px] text-muted mt-2 ornament">Rempah Nusantara</p>
+        </div>
+      </div>
+      <div className="p-4 bg-cream border-t border-rempah flex gap-2">
+        <button onClick={handlePrint} className="flex-1 py-3 rounded-xl bg-warm text-dark-rempah font-semibold text-sm">🖨️ Print</button>
+        <button onClick={handleShare} className="flex-1 py-3 rounded-xl bg-warm text-dark-rempah font-semibold text-sm">📤 Share</button>
+        <button onClick={onClose} className="flex-1 btn-primary rounded-xl py-3 font-semibold text-sm">Transaksi Baru</button>
+      </div>
+    </Modal>
+  );
+}
+
+function buildReceiptText(tx, settings) {
+  const lines = [];
+  lines.push(`*${settings.storeName}*`);
+  lines.push(settings.address);
+  lines.push('─────────────────');
+  lines.push(`Invoice: ${tx.invoice}`);
+  lines.push(`Waktu  : ${fmtTime(tx.timestamp)}`);
+  if (tx.customer) lines.push(`Pelanggan: ${tx.customer}`);
+  if (tx.qrisRef) lines.push(`QRIS Ref: ${tx.qrisRef}`);
+  lines.push('─────────────────');
+  tx.items.forEach(it => {
+    lines.push(`${it.name}`);
+    lines.push(`  ${it.qty} × ${fmtRupiah(it.price)} = ${fmtRupiah(it.subtotal)}`);
+    if (it.note) lines.push(`  → ${it.note}`);
+  });
+  lines.push('─────────────────');
+  lines.push(`Subtotal: ${fmtRupiah(tx.subtotal)}`);
+  if (tx.service) lines.push(`Service : ${fmtRupiah(tx.service)}`);
+  if (tx.tax) lines.push(`Pajak   : ${fmtRupiah(tx.tax)}`);
+  if (tx.discount) lines.push(`Diskon  : -${fmtRupiah(tx.discount)}`);
+  lines.push(`*TOTAL   : ${fmtRupiah(tx.total)}*`);
+  lines.push(`${tx.paymentMethod}: ${fmtRupiah(tx.amountPaid)}`);
+  if (tx.change > 0) lines.push(`Kembali: ${fmtRupiah(tx.change)}`);
+  lines.push('─────────────────');
+  lines.push(settings.receiptFooter);
+  return lines.join('\n');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════════════════
+function HistoryScreen() {
+  const { transactions } = useApp();
+  const [selected, setSelected] = useState(null);
+  const [filterDate, setFilterDate] = useState('today');
+
+  const filtered = useMemo(() => {
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (filterDate === 'today') return transactions.filter(t => t.timestamp >= startToday);
+    if (filterDate === '7d') return transactions.filter(t => t.timestamp >= startToday - 7*86400000);
+    if (filterDate === '30d') return transactions.filter(t => t.timestamp >= startToday - 30*86400000);
+    return transactions;
+  }, [transactions, filterDate]);
+
+  const total = filtered.reduce((s, t) => s + t.total, 0);
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-24">
+      <div className="px-4 pt-4">
+        <h2 className="font-display font-bold text-2xl text-dark-rempah">Riwayat Transaksi</h2>
+        <p className="text-sm text-muted">Histori penjualan dan invoice</p>
+      </div>
+      <div className="px-4 mt-3 flex gap-2 overflow-x-auto scroll-hide">
+        {[['today','Hari Ini'],['7d','7 Hari'],['30d','30 Hari'],['all','Semua']].map(([k,l]) => (
+          <button key={k} onClick={() => setFilterDate(k)}
+            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap ${filterDate===k?'tab-active':'bg-warm text-dark-rempah'}`}>{l}</button>
+        ))}
+      </div>
+      <div className="px-4 mt-3">
+        <div className="bg-gradient-to-br from-[var(--rempah-dark)] to-[var(--rempah-cinnamon)] rounded-2xl p-4 text-paper shadow-warm">
+          <div className="text-xs opacity-80">Total Pendapatan</div>
+          <div className="font-display font-bold text-2xl">{fmtRupiah(total)}</div>
+          <div className="text-xs opacity-80 mt-1">{filtered.length} transaksi</div>
+        </div>
+      </div>
+      <div className="px-4 mt-3 space-y-2">
+        {filtered.length === 0 ? <EmptyState icon="📜" title="Belum ada transaksi" desc="Transaksi yang selesai akan muncul di sini" /> : filtered.map(tx => (
+          <button key={tx.id} onClick={() => setSelected(tx)}
+            className="w-full card-hover bg-paper border border-rempah rounded-2xl p-3 text-left flex items-center gap-3 shadow-soft">
+            <div className="w-12 h-12 rounded-xl bg-warm flex items-center justify-center text-xl">🧾</div>
+            <div className="flex-1 min-w-0">
+              <div className="flex justify-between items-start">
+                <span className="font-display font-semibold text-sm text-dark-rempah truncate">{tx.invoice}</span>
+                <span className="font-display font-bold text-cinnamon">{fmtRupiah(tx.total)}</span>
+              </div>
+              <div className="flex justify-between items-center text-[11px] text-muted mt-0.5">
+                <span>{fmtTime(tx.timestamp)}</span>
+                <span className="bg-warm px-2 py-0.5 rounded-full">{tx.paymentMethod}</span>
+              </div>
+              <div className="text-[11px] text-muted mt-0.5 truncate">
+                {tx.items.reduce((s,i)=>s+i.qty,0)} item • {tx.items.map(i=>i.name).join(', ')}
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+      {selected && <Receipt tx={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+function DashboardScreen() {
+  const { transactions, products } = useApp();
+
+  const stats = useMemo(() => {
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const todayTx = transactions.filter(t => t.timestamp >= startToday);
+    const totalRev = todayTx.reduce((s,t) => s + t.total, 0);
+    const totalItems = todayTx.reduce((s,t) => s + t.items.reduce((a,i) => a+i.qty, 0), 0);
+    const avgTicket = todayTx.length ? totalRev / todayTx.length : 0;
+
+    const productStats = {};
+    todayTx.forEach(t => t.items.forEach(i => {
+      if (!productStats[i.id]) productStats[i.id] = { name: i.name, qty: 0, revenue: 0 };
+      productStats[i.id].qty += i.qty;
+      productStats[i.id].revenue += i.subtotal;
+    }));
+    const topProducts = Object.values(productStats).sort((a,b) => b.qty - a.qty).slice(0,5);
+
+    const hourly = Array(24).fill(0);
+    todayTx.forEach(t => { hourly[new Date(t.timestamp).getHours()] += t.total; });
+    const maxHour = Math.max(...hourly, 1);
+
+    const paymentMix = {};
+    todayTx.forEach(t => { paymentMix[t.paymentMethod] = (paymentMix[t.paymentMethod] || 0) + t.total; });
+
+    const lowStock = products.filter(p => p.active && p.stock <= 5 && p.stock > 0);
+    const outOfStock = products.filter(p => p.active && p.stock === 0);
+
+    return { totalRev, totalItems, avgTicket, txCount: todayTx.length, topProducts, hourly, maxHour, paymentMix, lowStock, outOfStock };
+  }, [transactions, products]);
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-24">
+      <div className="px-4 pt-4">
+        <h2 className="font-display font-bold text-2xl text-dark-rempah">Dashboard</h2>
+        <p className="text-sm text-muted">Ringkasan hari ini • {fmtDate(Date.now())}</p>
+      </div>
+      <div className="px-4 mt-4 grid grid-cols-2 gap-3">
+        <StatCard label="Pendapatan" value={fmtRupiah(stats.totalRev)} accent icon="💰" />
+        <StatCard label="Transaksi" value={stats.txCount} icon="🧾" />
+        <StatCard label="Item Terjual" value={stats.totalItems} icon="🍵" />
+        <StatCard label="Rata-rata" value={fmtRupiah(Math.round(stats.avgTicket))} icon="📊" />
+      </div>
+      <div className="px-4 mt-4">
+        <div className="bg-paper border border-rempah rounded-2xl p-4">
+          <h3 className="font-display font-semibold text-dark-rempah mb-3">Penjualan per Jam</h3>
+          {stats.totalRev === 0 ? <p className="text-xs text-muted text-center py-4">Belum ada transaksi hari ini</p> : (
+            <div className="flex items-end gap-0.5 h-24">
+              {stats.hourly.map((v, h) => (
+                <div key={h} className="flex-1 flex flex-col items-center gap-1" title={`${h}:00 — ${fmtRupiah(v)}`}>
+                  <div className="w-full rounded-t" style={{height: `${(v/stats.maxHour)*100}%`, background: v > 0 ? 'linear-gradient(to top, #9A3412, #D97706)' : '#F5E6D3', minHeight:'2px'}}/>
+                  {h % 4 === 0 && <span className="text-[8px] text-muted">{h}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="px-4 mt-4">
+        <div className="bg-paper border border-rempah rounded-2xl p-4">
+          <h3 className="font-display font-semibold text-dark-rempah mb-3">🏆 Top Menu Hari Ini</h3>
+          {stats.topProducts.length === 0 ? <p className="text-xs text-muted text-center py-4">Belum ada data</p> : (
+            <div className="space-y-2">
+              {stats.topProducts.map((p, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-warm flex items-center justify-center font-bold text-xs text-dark-rempah">{i+1}</div>
+                  <div className="flex-1">
+                    <div className="font-semibold text-sm text-dark-rempah">{p.name}</div>
+                    <div className="text-[11px] text-muted">{p.qty} terjual • {fmtRupiah(p.revenue)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {Object.keys(stats.paymentMix).length > 0 && (
+        <div className="px-4 mt-4">
+          <div className="bg-paper border border-rempah rounded-2xl p-4">
+            <h3 className="font-display font-semibold text-dark-rempah mb-3">Metode Pembayaran</h3>
+            <div className="space-y-2">
+              {Object.entries(stats.paymentMix).map(([m, v]) => (
+                <div key={m}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-muted">{m}</span>
+                    <span className="font-semibold text-dark-rempah">{fmtRupiah(v)}</span>
+                  </div>
+                  <div className="w-full bg-warm rounded-full h-2 overflow-hidden">
+                    <div className="h-full" style={{width: `${(v/stats.totalRev)*100}%`, background:'linear-gradient(90deg,#9A3412,#D97706)'}}/>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {(stats.lowStock.length > 0 || stats.outOfStock.length > 0) && (
+        <div className="px-4 mt-4">
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+            <h3 className="font-display font-semibold text-amber-900 mb-2">⚠️ Perhatian Stok</h3>
+            {stats.outOfStock.length > 0 && <p className="text-xs text-amber-900 mb-1"><strong>{stats.outOfStock.length} habis:</strong> {stats.outOfStock.map(p=>p.name).join(', ')}</p>}
+            {stats.lowStock.length > 0 && <p className="text-xs text-amber-900"><strong>{stats.lowStock.length} menipis:</strong> {stats.lowStock.map(p=>`${p.name} (${p.stock})`).join(', ')}</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatCard({ label, value, accent, icon }) {
+  return (
+    <div className={`rounded-2xl p-3 ${accent ? 'bg-gradient-to-br from-[var(--rempah-dark)] to-[var(--rempah-cinnamon)] text-paper' : 'bg-paper border border-rempah'}`}>
+      <div className="flex justify-between items-start">
+        <span className={`text-[10px] uppercase tracking-wide ${accent?'opacity-80':'text-muted'}`}>{label}</span>
+        <span className="text-sm">{icon}</span>
+      </div>
+      <div className={`font-display font-bold text-lg mt-1 ${accent?'':'text-dark-rempah'}`}>{value}</div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PRODUCTS MANAGER
+// ═══════════════════════════════════════════════════════════════
+function ProductsScreen() {
+  const { products, setProducts, showToast } = useApp();
+  const [editing, setEditing] = useState(null);
+  const [search, setSearch] = useState('');
+
+  const filtered = useMemo(() => products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())), [products, search]);
+
+  const handleSave = (data) => {
+    if (editing?.id === 'new') {
+      setProducts(p => [...p, { ...data, id: 'p_' + Date.now(), active: true }]);
+      showToast('Produk ditambahkan');
+    } else {
+      setProducts(p => p.map(x => x.id === editing.id ? { ...x, ...data } : x));
+      showToast('Produk diperbarui');
+    }
+    setEditing(null);
+  };
+
+  const handleDelete = (id) => {
+    if (!confirm('Hapus produk ini?')) return;
+    setProducts(p => p.filter(x => x.id !== id));
+    showToast('Produk dihapus');
+  };
+
+  const toggleActive = (id) => setProducts(p => p.map(x => x.id === id ? { ...x, active: !x.active } : x));
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-24">
+      <div className="px-4 pt-4 flex items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display font-bold text-2xl text-dark-rempah">Menu Produk</h2>
+          <p className="text-sm text-muted">{products.length} item tersedia</p>
+        </div>
+        <button onClick={() => setEditing({ id: 'new', name:'', category:'Signature', price:0, icon:'🌿', stock:0, desc:'' })}
+          className="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold">+ Tambah</button>
+      </div>
+      <div className="px-4 mt-3">
+        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+          placeholder="Cari produk..." className="w-full bg-cream border border-rempah rounded-xl px-4 py-2.5 text-sm" />
+      </div>
+      <div className="px-4 mt-3 space-y-2">
+        {filtered.map(p => (
+          <div key={p.id} className={`bg-paper border border-rempah rounded-2xl p-3 flex items-center gap-3 ${!p.active?'opacity-50':''}`}>
+            <div className="w-12 h-12 bg-warm rounded-xl flex items-center justify-center text-2xl shrink-0">{p.icon}</div>
+            <div className="flex-1 min-w-0">
+              <div className="font-display font-semibold text-sm text-dark-rempah truncate">{p.name}</div>
+              <div className="text-[11px] text-muted">{p.category} • Stok: {p.stock}</div>
+              <div className="font-bold text-sm text-cinnamon mt-0.5">{fmtRupiah(p.price)}</div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <button onClick={() => setEditing(p)} className="text-xs bg-warm px-3 py-1.5 rounded-lg font-semibold text-dark-rempah">Edit</button>
+              <button onClick={() => toggleActive(p.id)} className="text-xs bg-warm px-3 py-1.5 rounded-lg text-dark-rempah">{p.active?'Nonaktif':'Aktif'}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {editing && <ProductEditor product={editing} onSave={handleSave} onCancel={() => setEditing(null)} onDelete={handleDelete} />}
+    </div>
+  );
+}
+
+function ProductEditor({ product, onSave, onCancel, onDelete }) {
+  const [form, setForm] = useState(product);
+  const iconOptions = ['🫚','🌿','🥥','🔥','🍲','🍵','🟡','🌾','🥛','❤️','☕','🍯','🌺','🍃','🧉'];
+
+  return (
+    <Modal open={true} onClose={onCancel} title={product.id === 'new' ? 'Produk Baru' : 'Edit Produk'}>
+      <div className="p-4 space-y-3">
+        <Field label="Nama Produk"><input value={form.name} onChange={e => setForm({...form,name:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" /></Field>
+        <Field label="Icon">
+          <div className="flex gap-1 flex-wrap">
+            {iconOptions.map(i => (
+              <button key={i} onClick={() => setForm({...form,icon:i})}
+                className={`w-10 h-10 rounded-xl text-xl ${form.icon===i?'bg-[var(--rempah-dark)]':'bg-warm'}`}>{i}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Kategori"><input value={form.category} onChange={e => setForm({...form,category:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" /></Field>
+        <Field label="Deskripsi"><input value={form.desc} onChange={e => setForm({...form,desc:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Harga (Rp)"><input type="number" inputMode="numeric" value={form.price} onChange={e => setForm({...form,price:parseInt(e.target.value)||0})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" /></Field>
+          <Field label="Stok"><input type="number" inputMode="numeric" value={form.stock} onChange={e => setForm({...form,stock:parseInt(e.target.value)||0})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm" /></Field>
+        </div>
+        <div className="flex gap-2 pt-2">
+          {product.id !== 'new' && <button onClick={() => onDelete(product.id)} className="px-4 py-3 bg-red-100 text-red-700 rounded-xl font-semibold text-sm">Hapus</button>}
+          <button onClick={onCancel} className="flex-1 px-4 py-3 bg-warm text-dark-rempah rounded-xl font-semibold text-sm">Batal</button>
+          <button onClick={() => onSave(form)} disabled={!form.name || !form.price} className="flex-1 btn-primary rounded-xl py-3 font-semibold text-sm">Simpan</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SETTINGS (with QRIS config section)
+// ═══════════════════════════════════════════════════════════════
+function SettingsScreen() {
+  const { settings, setSettings, qrisConfig, setQrisConfig, transactions, products, showToast } = useApp();
+  const [form, setForm] = useState(settings);
+  const [qForm, setQForm] = useState(qrisConfig);
+  const [qrisInfo, setQrisInfo] = useState(null);
+
+  const save = () => { setSettings(form); showToast('Pengaturan disimpan'); };
+  
+  const saveQris = () => {
+    if (qForm.staticString) {
+      const parsed = QRIS.parse(qForm.staticString);
+      if (!parsed.valid) { showToast('QRIS string tidak valid', 'error'); return; }
+      if (!parsed.static) { showToast('QRIS harus tipe STATIS (tag 01=11)', 'warn'); }
+      setQrisInfo(parsed);
+      // Test generate
+      try {
+        QRIS.toDynamic(qForm.staticString, 10000);
+      } catch (e) {
+        showToast('Gagal generate QRIS dynamic: ' + e.message, 'error');
+        return;
+      }
+    }
+    setQrisConfig(qForm);
+    showToast('Konfigurasi QRIS disimpan');
+  };
+
+  const testParseQris = () => {
+    if (!qForm.staticString) { showToast('Masukkan QRIS string dulu', 'warn'); return; }
+    const parsed = QRIS.parse(qForm.staticString);
+    setQrisInfo(parsed);
+    if (parsed.merchantName && !qForm.merchantName) setQForm({...qForm, merchantName: parsed.merchantName});
+    if (parsed.nmid && !qForm.nmid) setQForm({...qForm, nmid: parsed.nmid});
+  };
+
+  const exportData = () => {
+    const data = { products, transactions, settings, qrisConfig, exportedAt: Date.now() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `rempah-pos-backup-${new Date().toISOString().split('T')[0]}.json`;
+    a.click(); URL.revokeObjectURL(url);
+    showToast('Data diunduh');
+  };
+
+  const exportCsv = () => {
+    const rows = [['Invoice','Waktu','Kasir','Pelanggan','Metode','Subtotal','Service','Pajak','Diskon','Total','QRIS Ref','Item']];
+    transactions.forEach(t => rows.push([t.invoice, fmtTime(t.timestamp), t.cashier, t.customer, t.paymentMethod, t.subtotal, t.service, t.tax, t.discount, t.total, t.qrisRef||'', t.items.map(i=>`${i.qty}x ${i.name}`).join(' | ')]));
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\ufeff'+csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `transaksi-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+    showToast('CSV diunduh');
+  };
+
+  const resetAll = () => {
+    if (!confirm('HAPUS SEMUA DATA? Aksi ini tidak bisa dibatalkan.')) return;
+    if (!confirm('Yakin 100%? Transaksi, produk, dan pengaturan akan hilang.')) return;
+    Object.values(Storage.keys).forEach(k => Storage.clear(k));
+    location.reload();
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-24">
+      <div className="px-4 pt-4">
+        <h2 className="font-display font-bold text-2xl text-dark-rempah">Pengaturan</h2>
+        <p className="text-sm text-muted">Konfigurasi toko dan aplikasi</p>
+      </div>
+
+      <div className="px-4 mt-4 space-y-4">
+        <Section title="Profil Toko">
+          <Field label="Nama Toko"><input value={form.storeName} onChange={e=>setForm({...form,storeName:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+          <Field label="Tagline"><input value={form.storeTagline} onChange={e=>setForm({...form,storeTagline:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+          <Field label="Alamat"><input value={form.address} onChange={e=>setForm({...form,address:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+          <Field label="No. Telepon"><input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+          <Field label="Nama Kasir"><input value={form.cashierName} onChange={e=>setForm({...form,cashierName:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+        </Section>
+
+        <Section title="Biaya Tambahan">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Pajak (%)"><input type="number" value={form.taxRate} onChange={e=>setForm({...form,taxRate:parseFloat(e.target.value)||0})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+            <Field label="Service (%)"><input type="number" value={form.serviceRate} onChange={e=>setForm({...form,serviceRate:parseFloat(e.target.value)||0})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+          </div>
+        </Section>
+
+        <Section title="Struk">
+          <Field label="Footer Struk"><input value={form.receiptFooter} onChange={e=>setForm({...form,receiptFooter:e.target.value})} className="w-full bg-cream border border-rempah rounded-xl px-3 py-2.5 text-sm"/></Field>
+        </Section>
+
+        <button onClick={save} className="w-full btn-primary rounded-2xl py-3.5 font-display font-semibold shadow-warm">Simpan Profil & Struk</button>
+
+        {/* QRIS CONFIGURATION */}
+        <div className="bg-gradient-to-br from-[var(--rempah-paper)] to-[var(--rempah-warm)] border-2 border-rempah rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display font-bold text-dark-rempah flex items-center gap-2">
+                <span className="bg-red-600 text-white font-bold text-[10px] px-1.5 py-0.5 rounded">QRIS</span>
+                Dynamic Payment
+              </h3>
+              <p className="text-[11px] text-muted">Auto-generate QR per transaksi dengan nominal</p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" checked={qForm.enabled} onChange={e=>setQForm({...qForm,enabled:e.target.checked})} className="sr-only peer" />
+              <div className="w-11 h-6 bg-warm rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-paper after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--rempah-cinnamon)]"></div>
+            </label>
+          </div>
+
+          {qForm.enabled && (
+            <>
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-900">
+                <strong>📖 Cara dapat QRIS Statis:</strong><br/>
+                1. Login ke merchant app (GoPay Merchant, OVO Merchant, Midtrans, dll)<br/>
+                2. Download QR code Anda → scan dengan <strong>Google Lens/QR Reader</strong><br/>
+                3. Copy string hasil scan (diawali <code>00020101021126...</code>) → paste di bawah
+              </div>
+
+              <Field label="QRIS Statis String (dari merchant app Anda)">
+                <textarea value={qForm.staticString} onChange={e=>setQForm({...qForm,staticString:e.target.value.trim()})}
+                  placeholder="00020101021126..."
+                  rows="4"
+                  className="w-full bg-paper border border-rempah rounded-xl px-3 py-2 text-[11px] font-mono" />
+              </Field>
+
+              <button onClick={testParseQris} className="w-full py-2 bg-warm text-dark-rempah rounded-xl font-semibold text-xs">🔍 Parse & Validasi QRIS</button>
+
+              {qrisInfo && (
+                <div className="bg-paper border border-rempah rounded-xl p-3 text-[11px] space-y-1">
+                  <div className="flex justify-between"><span className="text-muted">Status:</span> <span className={qrisInfo.valid?'text-green-700 font-bold':'text-red-700 font-bold'}>{qrisInfo.valid?'✓ Valid':'✗ Invalid'}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">Tipe:</span> <span className="font-semibold">{qrisInfo.static?'STATIS (bisa dikonversi)':'DYNAMIC'}</span></div>
+                  {qrisInfo.merchantName && <div className="flex justify-between"><span className="text-muted">Merchant:</span> <span className="font-semibold">{qrisInfo.merchantName}</span></div>}
+                  {qrisInfo.merchantCity && <div className="flex justify-between"><span className="text-muted">Kota:</span> <span>{qrisInfo.merchantCity}</span></div>}
+                  {qrisInfo.nmid && <div className="flex justify-between"><span className="text-muted">NMID:</span> <span className="font-mono">{qrisInfo.nmid}</span></div>}
+                </div>
+              )}
+
+              <Field label="Nama Merchant (tampil di halaman bayar)">
+                <input value={qForm.merchantName} onChange={e=>setQForm({...qForm,merchantName:e.target.value})}
+                  placeholder="Auto dari QRIS jika kosong" className="w-full bg-paper border border-rempah rounded-xl px-3 py-2.5 text-sm" />
+              </Field>
+
+              <Field label="NMID (opsional, untuk tampilan)">
+                <input value={qForm.nmid} onChange={e=>setQForm({...qForm,nmid:e.target.value})}
+                  placeholder="ID123456789" className="w-full bg-paper border border-rempah rounded-xl px-3 py-2.5 text-sm" />
+              </Field>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Biaya Tambahan (opsional)">
+                  <input type="number" value={qForm.fee} onChange={e=>setQForm({...qForm,fee:parseFloat(e.target.value)||0})}
+                    className="w-full bg-paper border border-rempah rounded-xl px-3 py-2.5 text-sm" />
+                </Field>
+                <Field label="Tipe">
+                  <select value={qForm.feeType} onChange={e=>setQForm({...qForm,feeType:e.target.value})}
+                    className="w-full bg-paper border border-rempah rounded-xl px-3 py-2.5 text-sm">
+                    <option value="fixed">Rupiah</option>
+                    <option value="percent">Persen</option>
+                  </select>
+                </Field>
+              </div>
+            </>
+          )}
+
+          <button onClick={saveQris} className="w-full btn-primary rounded-xl py-3 font-semibold text-sm">💾 Simpan Konfigurasi QRIS</button>
+
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-[10px] text-amber-900">
+            <strong>⚠️ Disclaimer:</strong> Konversi dilakukan di sisi klien menggunakan CRC16 standar EMV/BI. Gunakan QRIS dari merchant resmi (terdaftar BI). Untuk skala besar, gunakan Payment Gateway (Midtrans/Xendit) dengan webhook confirmation.
+          </div>
+        </div>
+
+        <Section title="Data Management">
+          <button onClick={exportData} className="w-full py-3 bg-warm text-dark-rempah rounded-xl font-semibold text-sm">📦 Backup Semua Data (JSON)</button>
+          <button onClick={exportCsv} className="w-full py-3 bg-warm text-dark-rempah rounded-xl font-semibold text-sm">📊 Export Transaksi (CSV)</button>
+          <button onClick={resetAll} className="w-full py-3 bg-red-100 text-red-700 rounded-xl font-semibold text-sm">🗑️ Reset Semua Data</button>
+        </Section>
+
+        <div className="text-center text-[10px] text-muted py-4 ornament">
+          Rempah POS v1.1 • QRIS Dynamic • Built for Nusantara 🌿
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOTTOM NAV
+// ═══════════════════════════════════════════════════════════════
+function BottomNav({ tab, setTab }) {
+  const tabs = [
+    { id: 'pos', label: 'Kasir', icon: '🛒' },
+    { id: 'history', label: 'Riwayat', icon: '🧾' },
+    { id: 'dashboard', label: 'Statistik', icon: '📊' },
+    { id: 'products', label: 'Menu', icon: '🍵' },
+    { id: 'settings', label: 'Setelan', icon: '⚙️' },
+  ];
+  return (
+    <nav className="fixed bottom-0 left-0 right-0 bg-paper border-t border-rempah safe-bottom z-20">
+      <div className="flex">
+        {tabs.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            className={`flex-1 py-2.5 flex flex-col items-center gap-0.5 ${tab===t.id?'text-cinnamon':'text-muted'}`}>
+            <span className="text-xl">{t.icon}</span>
+            <span className="text-[10px] font-semibold">{t.label}</span>
+            {tab === t.id && <div className="w-1 h-1 rounded-full bg-cinnamon"/>}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROOT
+// ═══════════════════════════════════════════════════════════════
+function App() {
+  const [tab, setTab] = useState('pos');
+  const [cartOpen, setCartOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [receiptTx, setReceiptTx] = useState(null);
+
+  return (
+    <AppProvider>
+      <div className="min-h-screen flex flex-col bg-cream">
+        <Header />
+        <main className="flex-1 flex flex-col min-h-0">
+          {tab === 'pos' && <ProductCatalog onOpenCart={() => setCartOpen(true)} />}
+          {tab === 'history' && <HistoryScreen />}
+          {tab === 'dashboard' && <DashboardScreen />}
+          {tab === 'products' && <ProductsScreen />}
+          {tab === 'settings' && <SettingsScreen />}
+        </main>
+        <BottomNav tab={tab} setTab={setTab} />
+        <CartSheet open={cartOpen} onClose={() => setCartOpen(false)} onCheckout={() => { setCartOpen(false); setPaymentOpen(true); }} />
+        <PaymentSheet open={paymentOpen} onClose={() => setPaymentOpen(false)} onSuccess={(tx) => { setPaymentOpen(false); setReceiptTx(tx); }} />
+        {receiptTx && <Receipt tx={receiptTx} onClose={() => setReceiptTx(null)} />}
+        <Toast />
+      </div>
+    </AppProvider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
